@@ -1,8 +1,8 @@
 # Extension Platform：外部資料、分析面板與 K 線疊加
 
-日期：2026-12-06  
-狀態：提案，尚未實作；SDK 範例是討論用契約，不是現有 API。  
-基底：Sinotrade/shioaji-pro-app main `3ef4de03e8359d3009292702c499bb9dcd4a2ae4`。  
+日期：2026-12-06
+狀態：提案，尚未實作；SDK 範例是討論用契約，不是現有 API。
+基底：Sinotrade/shioaji-pro-app main `3ef4de03e8359d3009292702c499bb9dcd4a2ae4`。
 架構取捨見 [ADR 0008](../adr/0008-extension-platform.md)。
 
 ## 使用情境與目標
