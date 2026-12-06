@@ -19,7 +19,8 @@
 - `node node_modules/typescript/bin/tsc -b` 通過。
 - `node node_modules/vite/bin/vite.js build` 通過（既有 BigInt target、dynamic import 與 plugin timing 警告保留）。
 - focused：`src/lib/extensions`、`candle-chart-overlay.test.tsx`、`trading-state.test.ts`、`workspace.test.ts`，6 個檔案、197 個測試通過。
-- 完整 suite 曾在允許 loopback 的環境得到 410 passed / 1 failed / 2 skipped files；6301 passed / 3 failed / 22 skipped tests。失敗集中於既有 `search-request-http.test.ts`。
+- 最終完整 suite（允許 loopback、`--maxWorkers=2`）：**412 個檔案通過、2 檔略過；6307 個測試通過、22 個略過，沒有失敗**。
+- 較早的預設並行 suite 曾在允許 loopback 的環境得到 410 passed / 1 failed / 2 skipped files；6301 passed / 3 failed / 22 skipped tests。失敗集中於既有 `search-request-http.test.ts`。
 - 未修改的 `f328669` 獨立 worktree、同一依賴重跑該檔，亦有 2 failed / 1 passed；不同 run 失敗數有差異，不能宣稱每次失敗完全相同。另見 [既有測試問題 #3](https://github.com/AdemKao/shioaji-pro-app/issues/3)。
 - 不把沙箱禁止 `listen(127.0.0.1)` 的 EPERM 當產品失敗；該限制已透過允許 loopback 的重跑另行區分。
 
@@ -32,6 +33,7 @@ Safari 已操作真正的 CandleChart 與 lightweight-charts renderer，使用�
 1. 開啟成交與成本：可見買／賣標記、各筆實際價格文字，以及 818 的平均成本線。
 2. 開啟隱私模式：標記、成本線與敏感提示消失，顯示「交易疊加已隱藏」。
 3. 關閉隱私並模擬平倉：成交仍保留，成本計數變為 0 線。
+4. 恢復持倉並切換 15m：成交與成本線持續顯示、OHLC 隨週期更新。
 
 ![合成成交與成本線](../images/trading-overlay-preview.png)
 ![隱私模式移除交易疊加](../images/trading-overlay-privacy.png)
@@ -54,4 +56,4 @@ rtk proxy env VITE_DEV_SERVER_PORT=21323 VITE_API_TARGET=http://127.0.0.1:21323 
 - 成本為來源持倉平均成本，並非含費稅損益兩平價、歷史成本曲線或會計帳本。
 - 台灣股票／權證／期貨／選擇權先行；美股複委託尚未接入。
 - 第三方 manifest、安裝管理、隔離 runtime、外部 API connector 與社群目錄（B–E）仍待後續階段。
-- 完整測試與原生 QA 未完成前不合併、不打 tag、不宣稱已發佈。
+- 完整本機測試已通過；仍須完成原生 QA 與 PR CI，才符合合併／發佈條件。本次未合併或打 tag。
