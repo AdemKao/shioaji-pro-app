@@ -1461,3 +1461,23 @@ describe('持倉／期貨保證金的券商暫時性失敗（TKAP01 6044、503�
         expect(state.queries.account.error).toContain('餘額查詢失敗');
     });
 });
+
+
+it('tags fully reconciled data with its server environment generation and never retags a failed refresh', async () => {
+    await flush();
+    const info = await import('./server-info-store');
+    const previous = store.getTradingState().queries.positions.environmentVersion;
+    expect(previous).toBe(info.getServerModeVersion());
+    info.observeServerInfo(info.beginServerInfoRequest(), { simulation: false } as import('./shioaji').ServerInfo);
+    expect(info.getServerModeVersion()).not.toBe(previous);
+    mocks.positions.mockRejectedValue(new Error('source unavailable'));
+    mocks.trades.mockRejectedValue(new Error('source unavailable'));
+    await act(async () => { await store.refreshTradingStateForModeChange(); });
+    expect(store.getTradingState().queries.positions.environmentVersion).toBe(previous);
+    expect(store.getTradingState().queries.orders.environmentVersion).toBe(previous);
+    mocks.positions.mockResolvedValue([baseline()]); mocks.trades.mockResolvedValue([]);
+    vi.advanceTimersByTime(6000);
+    await act(async () => { await store.refreshTradingState(); });
+    expect(store.getTradingState().queries.positions.environmentVersion).toBe(info.getServerModeVersion());
+    expect(store.getTradingState().queries.orders.environmentVersion).toBe(info.getServerModeVersion());
+});

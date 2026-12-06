@@ -609,3 +609,15 @@ describe('unknown panel types from a newer version', () => {
         expect(store.get('sj-pro-profiles-v2')).toBe('[]');
     });
 });
+
+
+describe('trading overlay workspace settings', () => {
+    it('keeps opt-in settings per chart through workspace JSON and popout parameters', () => {
+        const ws: Workspace = { blocks: [{ id: 'a', type: 'chart', pin: null }, { id: 'b', type: 'chart', pin: null }], layout: [] };
+        const saved = JSON.parse(JSON.stringify(withBlockSessionConfig(ws, 'a', { chartTradingOverlay: { fills: true, cost: false } }))) as Workspace;
+        expect(saved.blocks[1]!.chartTradingOverlay).toBeUndefined();
+        expect(popoutSessionFromQuery(new URLSearchParams(popoutSessionParam(saved.blocks[0]!))).chartTradingOverlay).toEqual({ fills: true, cost: false });
+        expect(popoutSessionFromQuery(new URLSearchParams('fills=true&cost=garbage')).chartTradingOverlay).toEqual({ fills: false, cost: false });
+        expect(popoutSessionFromQuery(new URLSearchParams()).chartTradingOverlay).toBeUndefined();
+    });
+});

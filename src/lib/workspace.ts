@@ -1,3 +1,4 @@
+import { tradingOverlaySettings } from './extensions/chart-overlay';
 // src/lib/workspace.ts — dynamic panel blocks + grid layout + named profiles
 
 import type { LayoutItem } from 'react-grid-layout';
@@ -139,6 +140,7 @@ export interface Block {
     chartOhlc?: boolean;
     // 可見範圍最高／最低標記（#240）— false = 隱藏；缺省 = 顯示
     chartHighLow?: boolean;
+    chartTradingOverlay?: import('./extensions/chart-overlay').TradingOverlaySettings;
     // 報價欄自訂欄位（顯示哪些格子、區塊與格子的順序；指數與個股各一組）— 缺省 = 預設
     quoteBoard?: import('./quote-board-fields').QuoteBoardFieldsConfig;
     // 產業鏈資金流向的視圖／類型、持股族群的呈現／分組（內建版面可指定）—
@@ -246,6 +248,7 @@ export type SessionConfigPatch = Partial<
         | 'chartOrder'
         | 'chartOhlc'
         | 'chartHighLow'
+        | 'chartTradingOverlay'
         | 'quoteBoard'
         | 'chainView'
         | 'chainKind'
@@ -270,6 +273,7 @@ export function popoutSessionParam(block: Block): Record<string, string> {
         ...(session ? { session } : {}),
         ...(interval ? { interval } : {}),
         ...(qb ? { qb } : {}),
+        ...(block.type === 'chart' && block.chartTradingOverlay ? { fills: block.chartTradingOverlay.fills ? '1' : '0', cost: block.chartTradingOverlay.cost ? '1' : '0' } : {}),
         ...(form ? { form } : {}),
         ...(grouping ? { grouping } : {}),
     };
@@ -286,6 +290,7 @@ export function popoutSessionFromQuery(q: URLSearchParams): SessionConfigPatch {
             ? (q.get('interval') as ChartInterval)
             : undefined,
         quoteBoard: decodeQuoteBoardFields(q.get('qb')),
+        chartTradingOverlay: q.has('fills') || q.has('cost') ? tradingOverlaySettings({ fills: q.get('fills') === '1', cost: q.get('cost') === '1' }) : undefined,
         holdingForm: oneOf(q.get('form'), HOLDING_FORMS),
         holdingGrouping: oneOf(q.get('grouping'), HOLDING_GROUPINGS),
     };

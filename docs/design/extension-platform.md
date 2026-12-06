@@ -1,7 +1,7 @@
 # Extension Platform：外部資料、分析面板與 K 線疊加
 
 日期：2026-12-06
-狀態：提案，尚未實作；SDK 範例是討論用契約，不是現有 API。
+狀態：A 階段已實作至永豐資料 provider 與 host renderer；原生驗收尚未完成。B–E 仍為提案。
 基底：Sinotrade/shioaji-pro-app main `3ef4de03e8359d3009292702c499bb9dcd4a2ae4`。
 架構取捨見 [ADR 0008](../adr/0008-extension-platform.md)。
 
@@ -100,7 +100,7 @@ Host 的代理請求必須防止 redirect、DNS 與私有位址繞過目的地�
 
 必要測試包含：部分成交與重送、跨帳戶/環境隔離、空資料與失敗、日期級歷史、日夜盤/週期對齊、切商品後晚到回應、來源碰撞、成本不確定、平倉移除、隱私與停用清理。UI 驗證涵蓋歷史載入、主視窗/多圖/彈出視窗、版面保存還原及 provider 錯誤；單個 extension 失敗不能讓交易主介面失效。純單元測試不能宣稱完成 runtime 隔離或原生 QA。
 
-功能交付遵循 [DEV.md](../DEV.md) 的型別檢查、測試、build、review、QA 與 dev App 驗收，發佈遵循 [RELEASE.md](../RELEASE.md)。本次僅文件提案，沒有功能或發佈狀態變更。
+功能交付遵循 [DEV.md](../DEV.md) 的型別檢查、測試、build、review、QA 與 dev App 驗收，發佈遵循 [RELEASE.md](../RELEASE.md)。目前交付與驗證限制見 [Phase A 驗收紀錄](../qa/trading-overlay-phase-a.md)；不代表 B–E 或完整跨日歷史成交已完成。
 
 ## 待確認
 
@@ -116,3 +116,21 @@ Host 的代理請求必須防止 redirect、DNS 與私有位址繞過目的地�
 - [VS Code manifest](https://code.visualstudio.com/api/references/extension-manifest) 與 [Webview](https://code.visualstudio.com/api/extension-guides/webview)：宣告式擴充點與訊息傳遞。
 - [Shopify app extensions](https://shopify.dev/docs/apps/build/app-extensions)：在明確 UI 位置整合能力。
 - [上游 Agent Skills #48](https://github.com/Sinotrade/shioaji-pro-app/issues/48)：Agent 技能市集與本提案的 UI/資料擴充分開演進。
+
+
+## Phase A 已落地的契約
+
+`src/lib/extensions/chart-overlay.ts` 定義 SDK v0 的 JSON output（`schemaVersion: 1`）：
+
+- `providerId`、`instanceId`：host 內的 provider 與 instance 命名空間。
+- `markers`：穩定 ID、UTC `timeMs`、實際 `price`、買賣方向與純文字。
+- `priceLines`：穩定 ID、價格、方向與純文字，僅顯示、不授予交易操作。
+- `timeSeries`：穩定 ID、純文字與依 UTC 時間排序的有限數值點列。
+
+Host 驗證版本、筆數上限（5000）、重複 ID、文字長度、時間、價格與序列排序，再更新自己持有的 chart。此階段只有受信任內建 provider，尚未提供 manifest/第三方 runtime 或可安裝 SDK 套件。
+
+永豐 provider 沿用共用交易 store 的 `deals` 與 `positions`。每個已對帳 scope 帶 source-window `environmentVersion`；交易 state 廣播 source 的 base、simulation 與 version。讀取端只把 scope tag 與 source version 比較，再獨立檢查自己的 base/mode，不比較不同視窗的本機遞增計數。環境改變立即發布新身分，使舊 scope 停止顯示；Web chart 啟用時如缺 `/info`，會合併取得一次本機 metadata，不增加帳務輪詢。
+
+每張圖的 `chartTradingOverlay` 保存 `{ fills, cost }`（預設均關閉），隨版面保存；彈出視窗透過 `fills`/`cost` 參數繼承初始開關，後續沿用既有 popout 的本地設定方式。資料跟隨該圖目前下單帳戶；popout 的帳戶行為沿用其現有下單帳戶選擇，不宣稱自動繼承主面板固定帳戶。主圖與 popout 皆可從圖表下單設定切換帳戶。
+
+目前範圍是台灣股票、權證、期貨、選擇權；美股複委託使用不同資料服務，尚未接入。成本逐來源持倉列顯示，不自行合併信用條件／方向；完整歷史帳本與含費稅損益兩平價仍待後續工作。

@@ -1,6 +1,6 @@
 import { canTrade } from './account-tradable';
 import { createAccountQuery } from './account-query';
-import { getServerModeVersion, knownServerInfo } from './server-info-store';
+import { getServerModeVersion, knownServerInfo, subscribeServerInfo } from './server-info-store';
 import { onTradeMutation } from './trade-mutations';
 import { useEffect, useSyncExternalStore } from 'react';
 import { getAccountState, refreshAccounts, useAccounts } from './account-store';
@@ -84,6 +84,8 @@ export const RECONCILE_REASON_LABELS: Record<ReconcileReason, string> = {
 };
 
 export interface TradingQueryStatus {
+    /** Environment generation of the last fully reconciled snapshot (overlay isolation). */
+    environmentVersion?: number;
     updatedAt: number | null;
     needsReconcile: boolean;
     error: string | null;
@@ -120,6 +122,8 @@ function classifiedQueryProblem(what: string, raw: string): { kind: FailureKind;
 const queryScopes: TradingQueryScope[] = ['positions', 'orders', 'account'];
 const emptyQuery = (): TradingQueryStatus => ({ updatedAt: null, needsReconcile: false, error: null, reasons: [] });
 export interface TradingState {
+    /** Source-window generation; mirrors must never compare this with a local counter. */
+    environment?: import('./extensions/shioaji-overlay').OverlayEnvironment;
     queries: Record<TradingQueryScope, TradingQueryStatus>;
     positions: AccountedPosition[];
     trades: AccountedTrade[];
@@ -220,6 +224,10 @@ let publishTimer: ReturnType<typeof setTimeout> | null = null;
 // cache-continuity verdict for cancel confirmation (cancelCacheTrusted).
 let mirroredCacheContinuous = false;
 function publish() {
+    if (!isMirror) {
+        const environment = { base: getApiBase(), simulation: knownServerInfo()?.simulation, version: getServerModeVersion() };
+        if (state.environment?.base !== environment.base || state.environment?.simulation !== environment.simulation || state.environment?.version !== environment.version) state = { ...state, environment };
+    }
     listeners.forEach(l => l());
     if (!isMirror) channel?.postMessage({ kind: 'state', state, cacheContinuous: tradeCacheContinuous() });
 }
@@ -538,7 +546,7 @@ export function refreshTradingState(scope: TradingQueryScope | 'all' = 'all'): P
             if (!failed.has(key)) resolve(key, AUTHORITATIVE_RESOLVES[key], clockBefore);
             for (const [reason, message] of problems[key]) raise(key, reason, message);
             const failure = failed.has(key) ? summarizeFailures(failures[key]) : null;
-            syncQuery(key, problems[key].length === 0 ? { updatedAt: Date.now(), failure } : { failure });
+            syncQuery(key, problems[key].length === 0 ? { updatedAt: Date.now(), environmentVersion: query.version, failure } : { failure });
         }
         // The authoritative read covers event_id gaps detected before it began.
         if (ordersRead) {
@@ -875,6 +883,7 @@ function start() {
     started = true;
     if (isMirror) { channel?.postMessage({ kind: 'request' }); return; }
     const stateHeartbeat = setInterval(publish, 1000);
+    const stopEnvironment = subscribeServerInfo(publish);
     const mutationBaselines = new Map<string, { trade: AccountedTrade | undefined; sequence: number }>();
     const stopMutations = onTradeMutation(event => {
         if (event.phase === 'begin') {
@@ -1076,7 +1085,7 @@ function start() {
     };
     const stopStatus = subscribeStatusStore(statusChanged);
     import.meta.hot?.dispose(() => {
-        stopMutations(); stopResponses(); stopOrders(); stopHints(); stopGaps(); gapTimers.forEach(clearTimeout); stopTicks(); lastTicks.clear(); stopStatus(); channel?.close();
+        stopEnvironment(); stopMutations(); stopResponses(); stopOrders(); stopHints(); stopGaps(); gapTimers.forEach(clearTimeout); stopTicks(); lastTicks.clear(); stopStatus(); channel?.close();
         positionQuotes.forEach(entry => entry.release?.());
         if (publishTimer) clearTimeout(publishTimer);
         clearInterval(stateHeartbeat);

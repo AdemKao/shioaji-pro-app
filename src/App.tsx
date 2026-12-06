@@ -1,3 +1,4 @@
+import type { TradingOverlayData } from './lib/extensions/shioaji-overlay';
 // src/App.tsx — Shioaji Pro trading terminal
 // Dynamic panel blocks on a draggable grid, with named layout profiles.
 
@@ -248,6 +249,7 @@ function BlockBody({
     flashTargetRef,
     groupPending,
     onSessionConfigChange,
+    tradingOverlay,
     refreshTrading,
     workspaceGen,
 }: {
@@ -261,6 +263,7 @@ function BlockBody({
     snapshot?: import('./lib/types/market').Snapshot;
     watchlistProps: React.ComponentProps<typeof Watchlist>;
     dockProps: React.ComponentProps<typeof BottomDock>;
+    tradingOverlay?: TradingOverlayData;
     onSelectCode: (code: string) => void;
     onPulseConfigChange: (
         id: string,
@@ -323,6 +326,9 @@ function BlockBody({
                     <CandleChart
                         panelId={block.id}
                         contract={contract}
+                        overlayData={tradingOverlay}
+                        overlaySettings={block.chartTradingOverlay}
+                        onOverlaySettingsChange={(chartTradingOverlay) => onSessionConfigChange(block.id, { chartTradingOverlay })}
                         trades={dockProps.trades}
                         onOrdersChanged={dockProps.onTradesChanged}
                         sessionMode={block.chartSession}
@@ -674,6 +680,7 @@ interface BlockViewProps {
     snapshot?: import('./lib/types/market').Snapshot;
     watchlistProps: React.ComponentProps<typeof Watchlist>;
     dockProps: React.ComponentProps<typeof BottomDock>;
+    tradingOverlay?: TradingOverlayData;
     onSelectCode: (code: string) => void;
     onPulseConfigChange: (
         id: string,
@@ -876,6 +883,8 @@ function PopoutView({
                         <QuoteBoard contract={contract} sessionMode={chartSession} fields={popoutSession.quoteBoard} />
                         <CandleChart
                             contract={contract}
+                            overlayData={trading}
+                            overlaySettings={popoutSession.chartTradingOverlay}
                             trades={tradesState.data ?? []}
                             onOrdersChanged={tradesState.refresh}
                             sessionMode={chartSession}
@@ -1834,6 +1843,7 @@ function MainApp() {
                                     }
                                     watchlistProps={watchlistProps}
                                     dockProps={dockProps}
+                                    tradingOverlay={trading}
                                     onSelectCode={selectByCode}
                                     onPulseConfigChange={setBlockPulseConfig}
                                     onPanoramaIndexChange={setBlockPanoramaIndex}

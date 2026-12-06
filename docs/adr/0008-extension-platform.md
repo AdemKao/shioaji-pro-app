@@ -1,7 +1,7 @@
 # ADR 0008：以資料契約擴充分析面板與 K 線
 
 日期：2026-12-06
-狀態：提議，尚未採納或實作。
+狀態：部分採納；Phase A 已實作資料契約與受信任 provider。第三方 runtime 尚未採納。
 
 ## 背景
 
@@ -26,4 +26,4 @@
 
 Host 需要 registry、繪圖生命週期與資料正規化；外掛作者得到穩定契約，不能任意修改內部狀態。後續必須處理歷史成交完整性、商品與時間映射、帳戶/環境隔離、設定遷移與權限變更。
 
-這是功能方向提案；具體 schema、runtime、安全界線與授權政策仍需實作前確認。分階段驗收與待決事項見 [設計文件](../design/extension-platform.md)。
+Phase A 的 output schema 與 host renderer 已實作；manifest、第三方 runtime、安全界線與授權政策仍待後續確認。分階段驗收與待決事項見 [設計文件](../design/extension-platform.md)。
