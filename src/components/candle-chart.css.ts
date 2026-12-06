@@ -421,3 +421,5 @@ export const ohlcLabel = style({
     fontSize: '0.6rem',
     color: vars.color.mutedForeground,
 });
+
+export const overlayStatus = style({ fontSize: 10, padding: '3px 8px', opacity: 0.8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 });

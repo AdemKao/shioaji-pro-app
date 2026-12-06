@@ -1,3 +1,9 @@
+import { tradingOverlaySettings, type TradingOverlaySettings } from '../lib/extensions/chart-overlay';
+import { shioajiTradingOverlay, overlayScopeCurrent, type TradingOverlayData } from '../lib/extensions/shioaji-overlay';
+import { createChartOverlayRenderer } from '../lib/extensions/chart-overlay-renderer';
+import { useServerInfo } from '../lib/server-info-store';
+import { getApiBase } from '../lib/runtime';
+import { ensureOverlayServerInfo } from '../lib/extensions/overlay-server-info';
 import { canTrade } from '../lib/account-tradable';
 import { reportOrderError } from '../lib/order-outcome';
 import { RefreshButton } from './refresh-button';
@@ -131,7 +137,7 @@ import { ensureAccounts, useAccounts } from '../lib/account-store';
 import { loadOrderLotPreference, saveOrderLotPreference, QUICK_ORDER_LOTS } from '../lib/order-lot-preference';
 import { accountMatches, resolveFlashAccount } from '../lib/flash-account';
 import { flashAccountLabels } from '../lib/flash-display';
-import { usePrivacyMode } from '../lib/privacy';
+import { usePrivacyMode, usePrivacyMoney } from '../lib/privacy';
 import { getRiskSettings, setRiskSettings, subscribeRiskSettings } from '../lib/risk';
 import type { Account } from '../lib/types/portfolio';
 import { ChartOrderButton, type ChartOrderAccountView } from './chart-order-popover';
@@ -240,7 +246,11 @@ export function CandleChart({
     onShowOhlcChange,
     showHighLow: showHighLowProp,
     onShowHighLowChange,
+    overlayData, overlaySettings, onOverlaySettingsChange,
 }: {
+    overlayData?: TradingOverlayData;
+    overlaySettings?: TradingOverlaySettings;
+    onOverlaySettingsChange?: (settings: TradingOverlaySettings) => void;
     panelId?: string;
     contract: ContractBase;
     trades?: Trade[];
@@ -266,6 +276,19 @@ export function CandleChart({
     showHighLow?: boolean;
     onShowHighLowChange?: (show: boolean) => void;
 }) {
+    const [localOverlay, setLocalOverlay] = useState(() => tradingOverlaySettings(overlaySettings));
+    const overlayOptions = onOverlaySettingsChange ? tradingOverlaySettings(overlaySettings) : localOverlay;
+    const pickOverlay = (key: keyof TradingOverlaySettings) => {
+        const next = { ...overlayOptions, [key]: !overlayOptions[key] };
+        setLocalOverlay(next); onOverlaySettingsChange?.(next);
+    };
+    const overlayRenderer = useRef<ReturnType<typeof createChartOverlayRenderer> | null>(null);
+    const [overlayError, setOverlayError] = useState(false);
+    const privateMoney = usePrivacyMoney();
+    const serverInfo = useServerInfo();
+    useEffect(() => {
+        if ((overlayOptions.fills || overlayOptions.cost) && !serverInfo) void ensureOverlayServerInfo();
+    }, [overlayOptions.fills, overlayOptions.cost, serverInfo, overlayData?.environment?.version]);
     const hostRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<IChartApi | null>(null);
     const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -757,6 +780,7 @@ export function CandleChart({
         });
         chartRef.current = chart;
         candleSeriesRef.current = candles;
+        overlayRenderer.current = createChartOverlayRenderer(chart, candles);
         volSeriesRef.current = vol;
         priceFmtRef.current.reset(); // 新 series：下一次 sync 一定套用
         // 可見範圍最高／最低標記（#240）：樣式與顯示由下方 effect 套用
@@ -892,6 +916,8 @@ export function CandleChart({
         });
 
         return () => {
+            overlayRenderer.current?.dispose();
+            overlayRenderer.current = null;
             chart.remove();
             chartRef.current = null;
             candleSeriesRef.current = null;
@@ -1763,6 +1789,43 @@ export function CandleChart({
         chart.timeScale().fitContent();
     };
 
+    // Trusted provider uses the same shared account projection as the dock.
+    // Never query accounting per chart. Unknown/mismatched generations fail closed.
+    const tradingOverlay = useMemo(() => shioajiTradingOverlay({ data: overlayData, contract,
+        account: orderAccountView.active ?? null, environment: { base: getApiBase(), simulation: serverInfo?.simulation },
+        instanceId: panelId ?? 'popout' }), [overlayData, contract, orderAccountView.active, serverInfo, panelId]);
+    const overlayRenderKey = JSON.stringify(tradingOverlay);
+    useLayoutEffect(() => {
+        const renderer = overlayRenderer.current;
+        if (!renderer) return;
+        const hidden = privacy || privateMoney || !serverInfo || isUs;
+        const output = { ...tradingOverlay,
+            markers: hidden || !overlayOptions.fills ? [] : tradingOverlay.markers,
+            priceLines: hidden || !overlayOptions.cost ? [] : tradingOverlay.priceLines };
+        try {
+            renderer.update(output, { colors, barTimes: new Set(barsRef.current.map(b => b.time)),
+                barTime: timeMs => {
+                    const wall = timeMs / 1000 + 8 * 3600;
+                    if (dayOnly && !isDaySessionLabel(kind, candleMinuteLabel(kind, wall))) return null;
+                    return candleBarTime(kind, wall, tf.minutes);
+                } });
+            setOverlayError(false);
+        } catch { setOverlayError(true); }
+    }, [overlayRenderKey, overlayOptions.fills, overlayOptions.cost, privacy, privateMoney, serverInfo,
+        isUs, dataVersion, themeKey, dayOnly, kind, tf.minutes, contract, historySeq]);
+    const overlayEnabled = overlayOptions.fills || overlayOptions.cost;
+    const overlayStatus = privacy || privateMoney ? '交易疊加已隱藏（隱私／遮金額）'
+        : overlayError ? '交易疊加無法顯示，請停用後重試'
+        : !orderAccountView.active ? '請先選擇圖表下單帳戶'
+        : !serverInfo || !overlayData ? '永豐交易資料尚未取得'
+        : (overlayOptions.fills && !overlayScopeCurrent(overlayData, overlayData.queries.orders, { base: getApiBase(), simulation: serverInfo.simulation }))
+            || (overlayOptions.cost && !overlayScopeCurrent(overlayData, overlayData.queries.positions, { base: getApiBase(), simulation: serverInfo.simulation }))
+            ? '目前環境資料尚未完成對帳，請在持倉／委託面板更新'
+        : `永豐 · ${serverInfo.simulation ? '模擬' : '正式'} · 圖表下單帳戶 · ${overlayOptions.fills ? `已取得 ${tradingOverlay.markers.length} 筆成交（非完整歷史）` : ''}${overlayOptions.cost ? ` 平均成本 ${tradingOverlay.priceLines.length} 線` : ''}${(overlayOptions.fills && overlayData.queries.orders.needsReconcile) || (overlayOptions.cost && overlayData.queries.positions.needsReconcile) ? ' · 待對帳' : ''}`;
+    const overlayUpdated = overlayData ? [overlayOptions.fills ? overlayData.queries.orders.updatedAt : null,
+        overlayOptions.cost ? overlayData.queries.positions.updatedAt : null].filter((n): n is number => n !== null) : [];
+    const overlayTitle = privacy || privateMoney ? overlayStatus : `${overlayStatus}。唯讀顯示；平均成本不含費稅損益兩平價。${overlayUpdated.length ? `最近對帳：${new Date(Math.min(...overlayUpdated)).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}` : ''}${tradingOverlay.markers.length ? `；已取得成交時間：${new Date(tradingOverlay.markers[0]!.timeMs).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })} ～ ${new Date(tradingOverlay.markers.at(-1)!.timeMs).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}` : ''}`;
+
     // draw working-order price lines (buy=up color / sell=down color)
     const orderKey = JSON.stringify(
         workingOrders.map((t) => [
@@ -2393,6 +2456,14 @@ export function CandleChart({
                 >
                     <ArrowUpDown size={12} />
                 </button>
+                {!isUs && contract.security_type !== 'IND' && (<>
+                    <button className={styles.tfBtn[overlayOptions.fills ? 'active' : 'normal']}
+                        aria-label='永豐成交足跡' aria-pressed={overlayOptions.fills}
+                        onClick={() => pickOverlay('fills')} title='顯示圖表下單帳戶已取得的永豐成交；不代表完整歷史'>成交</button>
+                    <button className={styles.tfBtn[overlayOptions.cost ? 'active' : 'normal']}
+                        aria-label='永豐持倉平均成本' aria-pressed={overlayOptions.cost}
+                        onClick={() => pickOverlay('cost')} title='顯示圖表下單帳戶的持倉平均成本（唯讀）'>成本</button>
+                </>)}
                 {!isUs && (<>
                 <span className={styles.toolbarDivider} />
                 <button
@@ -2497,6 +2568,7 @@ export function CandleChart({
                 )}
                 <RefreshButton label="更新歷史" loading={loading} onClick={() => setHistorySeq(nextChartHistoryRevision())} />
             </div>
+            {overlayEnabled && !isUs && <div role='status' className={styles.overlayStatus} title={overlayTitle}>{overlayStatus}</div>}
             <div className={styles.chartRow}>
             <ChartDrawingTools api={drawings} />
             <div ref={hostRef} className={styles.chartHost}>
